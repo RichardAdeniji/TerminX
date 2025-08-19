@@ -1,0 +1,625 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LEGION Terminal v2.1.7</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
+        
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'JetBrains Mono', 'Courier New', monospace;
+            background: #000000;
+            color: #00ff00;
+            overflow: hidden;
+            height: 100vh;
+            width: 100vw;
+        }
+        
+        .matrix-bg {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+            opacity: 0.1;
+            pointer-events: none;
+            background: #000;
+        }
+        
+        .terminal-container {
+            position: relative;
+            z-index: 2;
+            height: 100vh;
+            width: 100vw;
+            background: rgba(0, 0, 0, 0.95);
+            display: flex;
+            flex-direction: column;
+            padding: 20px;
+        }
+        
+        .terminal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            border-bottom: 1px solid #00ff00;
+            padding-bottom: 10px;
+        }
+        
+        .terminal-title {
+            color: #ff0080;
+            font-weight: bold;
+            text-shadow: 0 0 10px #ff0080;
+            font-size: 18px;
+        }
+        
+        .status-bar {
+            display: flex;
+            gap: 20px;
+            font-size: 12px;
+        }
+        
+        .status-item {
+            color: #00ffff;
+        }
+        
+        .terminal-content {
+            flex: 1;
+            overflow-y: auto;
+            scrollbar-width: thin;
+            scrollbar-color: #00ff00 #000;
+            padding-bottom: 10px;
+        }
+        
+        .terminal-content::-webkit-scrollbar {
+            width: 8px;
+        }
+        
+        .terminal-content::-webkit-scrollbar-track {
+            background: #000;
+        }
+        
+        .terminal-content::-webkit-scrollbar-thumb {
+            background: #00ff00;
+            border-radius: 4px;
+        }
+        
+        .terminal-line {
+            margin-bottom: 5px;
+            word-wrap: break-word;
+            font-size: 14px;
+            line-height: 1.4;
+        }
+        
+        .prompt {
+            color: #00ff00;
+            text-shadow: 0 0 5px #00ff00;
+        }
+        
+        .error {
+            color: #ff0000;
+            text-shadow: 0 0 5px #ff0000;
+        }
+        
+        .warning {
+            color: #ffff00;
+            text-shadow: 0 0 5px #ffff00;
+        }
+        
+        .info {
+            color: #00ffff;
+            text-shadow: 0 0 5px #00ffff;
+        }
+        
+        .success {
+            color: #00ff00;
+            text-shadow: 0 0 5px #00ff00;
+        }
+        
+        .input-line {
+            display: flex;
+            align-items: center;
+            margin-top: 10px;
+            border-top: 1px solid #333;
+            padding-top: 10px;
+        }
+        
+        .prompt-symbol {
+            color: #ff0080;
+            margin-right: 5px;
+            text-shadow: 0 0 5px #ff0080;
+        }
+        
+        #terminal-input {
+            background: transparent;
+            border: none;
+            color: #00ff00;
+            font-family: inherit;
+            font-size: 14px;
+            outline: none;
+            flex: 1;
+            text-shadow: 0 0 5px #00ff00;
+        }
+        
+        .cursor {
+            animation: blink 1s infinite;
+            color: #00ff00;
+        }
+        
+        @keyframes blink {
+            0%, 50% { opacity: 1; }
+            51%, 100% { opacity: 0; }
+        }
+        
+        .glitch {
+            animation: glitch 0.3s ease-in-out;
+        }
+        
+        @keyframes glitch {
+            0% { transform: translate(0); }
+            20% { transform: translate(-2px, 2px); }
+            40% { transform: translate(-2px, -2px); }
+            60% { transform: translate(2px, 2px); }
+            80% { transform: translate(2px, -2px); }
+            100% { transform: translate(0); }
+        }
+        
+        .mode-toggle {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: rgba(0, 255, 0, 0.1);
+            border: 1px solid #00ff00;
+            color: #00ff00;
+            padding: 5px 10px;
+            cursor: pointer;
+            font-family: inherit;
+            font-size: 12px;
+            z-index: 3;
+        }
+        
+        .mode-toggle:hover {
+            background: rgba(0, 255, 0, 0.2);
+            text-shadow: 0 0 5px #00ff00;
+        }
+        
+        .ascii-art {
+            color: #00ffff;
+            text-shadow: 0 0 5px #00ffff;
+            font-size: 10px;
+            line-height: 1.1;
+            white-space: pre;
+        }
+    </style>
+</head>
+<body>
+    <canvas class="matrix-bg" id="matrix-canvas"></canvas>
+    
+    <div class="terminal-container">
+        <button class="mode-toggle" onclick="toggleMode()">DEV MODE: OFF</button>
+        
+        <div class="terminal-header">
+            <div class="terminal-title">LEGION TERMINAL v2.1.7</div>
+            <div class="status-bar">
+                <div class="status-item">STATUS: <span id="status">ACTIVE</span></div>
+                <div class="status-item">UPTIME: <span id="uptime">00:00:00</span></div>
+                <div class="status-item">USER: <span id="user">ANON</span></div>
+            </div>
+        </div>
+        
+        <div class="terminal-content" id="terminal-output">
+            <div class="terminal-line ascii-art">╔══════════════════════════════════════════════════════════════╗
+║  ██╗     ███████╗ ██████╗ ██╗ ██████╗ ███╗   ██╗           ║
+║  ██║     ██╔════╝██╔════╝ ██║██╔═══██╗████╗  ██║           ║
+║  ██║     █████╗  ██║  ███╗██║██║   ██║██╔██╗ ██║           ║
+║  ██║     ██╔══╝  ██║   ██║██║██║   ██║██║╚██╗██║           ║
+║  ███████╗███████╗╚██████╔╝██║╚██████╔╝██║ ╚████║           ║
+║  ╚══════╝╚══════╝ ╚═════╝ ╚═╝ ╚═════╝ ╚═╝  ╚═══╝           ║
+╚══════════════════════════════════════════════════════════════╝</div>
+            <div class="terminal-line success">System initialized successfully...</div>
+            <div class="terminal-line info">Connecting to secure servers...</div>
+            <div class="terminal-line success">Connection established.</div>
+            <div class="terminal-line warning">Warning: Unauthorized access detected. Initiating countermeasures...</div>
+            <div class="terminal-line success">Access granted. Welcome to the LEGION network.</div>
+            <div class="terminal-line prompt">Type 'help' for available commands.</div>
+        </div>
+        
+        <div class="input-line">
+            <span class="prompt-symbol">root@legion:~$</span>
+            <input type="text" id="terminal-input" autocomplete="off" spellcheck="false">
+            <span class="cursor">█</span>
+        </div>
+    </div>
+
+    <script>
+        // Initialize immediately
+        console.log('Terminal loading...');
+        
+        // Global state
+        let devMode = false;
+        let commandHistory = [];
+        let historyIndex = -1;
+        let startTime = Date.now();
+        
+        // Matrix background effect
+        function initMatrix() {
+            try {
+                const canvas = document.getElementById('matrix-canvas');
+                if (!canvas) {
+                    console.error('Canvas not found');
+                    return;
+                }
+                
+                const ctx = canvas.getContext('2d');
+                canvas.width = window.innerWidth;
+                canvas.height = window.innerHeight;
+                
+                const chars = '01ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜﾝ';
+                const fontSize = 14;
+                const columns = Math.floor(canvas.width / fontSize);
+                const drops = Array.from({length: columns}, () => 1);
+                
+                function drawMatrix() {
+                    ctx.fillStyle = 'rgba(0, 0, 0, 0.05)';
+                    ctx.fillRect(0, 0, canvas.width, canvas.height);
+                    
+                    ctx.fillStyle = '#00ff00';
+                    ctx.font = fontSize + 'px monospace';
+                    
+                    for (let i = 0; i < drops.length; i++) {
+                        const char = chars[Math.floor(Math.random() * chars.length)];
+                        ctx.fillText(char, i * fontSize, drops[i] * fontSize);
+                        
+                        if (drops[i] * fontSize > canvas.height && Math.random() > 0.975) {
+                            drops[i] = 0;
+                        }
+                        drops[i]++;
+                    }
+                }
+                
+                setInterval(drawMatrix, 35);
+                console.log('Matrix initialized');
+            } catch (error) {
+                console.error('Matrix init error:', error);
+            }
+        }
+        
+        // Update uptime
+        function updateUptime() {
+            try {
+                const elapsed = Math.floor((Date.now() - startTime) / 1000);
+                const hours = Math.floor(elapsed / 3600).toString().padStart(2, '0');
+                const minutes = Math.floor((elapsed % 3600) / 60).toString().padStart(2, '0');
+                const seconds = (elapsed % 60).toString().padStart(2, '0');
+                const uptimeElement = document.getElementById('uptime');
+                if (uptimeElement) {
+                    uptimeElement.textContent = hours + ':' + minutes + ':' + seconds;
+                }
+            } catch (error) {
+                console.error('Uptime error:', error);
+            }
+        }
+        
+        // Terminal output functions
+        function addOutput(text, className) {
+            try {
+                const output = document.getElementById('terminal-output');
+                if (!output) return;
+                
+                const line = document.createElement('div');
+                line.className = 'terminal-line ' + (className || '');
+                line.textContent = text;
+                output.appendChild(line);
+                output.scrollTop = output.scrollHeight;
+            } catch (error) {
+                console.error('Add output error:', error);
+            }
+        }
+        
+        function typeOutput(text, className, callback) {
+            try {
+                const output = document.getElementById('terminal-output');
+                if (!output) return;
+                
+                const line = document.createElement('div');
+                line.className = 'terminal-line ' + (className || '');
+                output.appendChild(line);
+                
+                let i = 0;
+                const typeInterval = setInterval(function() {
+                    if (i < text.length) {
+                        line.textContent += text.charAt(i);
+                        i++;
+                        output.scrollTop = output.scrollHeight;
+                    } else {
+                        clearInterval(typeInterval);
+                        if (callback) callback();
+                    }
+                }, 20);
+            } catch (error) {
+                console.error('Type output error:', error);
+            }
+        }
+        
+        // Command system
+        const commands = {
+            help: function() {
+                addOutput('Available commands:', 'info');
+                addOutput('  help       - Show this help menu', 'prompt');
+                addOutput('  clear      - Clear terminal', 'prompt');
+                addOutput('  status     - System status', 'prompt');
+                addOutput('  scan       - Network scan', 'prompt');
+                addOutput('  hack       - Initiate hack sequence', 'prompt');
+                addOutput('  matrix     - Enter the matrix', 'prompt');
+                addOutput('  whoami     - Display user info', 'prompt');
+                addOutput('  exit       - Exit terminal', 'prompt');
+                if (devMode) {
+                    addOutput('  github     - Fetch GitHub repos', 'prompt');
+                    addOutput('  weather    - Get weather data', 'prompt');
+                }
+            },
+            
+            clear: function() {
+                const output = document.getElementById('terminal-output');
+                if (output) {
+                    output.innerHTML = '';
+                }
+            },
+            
+            status: function() {
+                addOutput('System Status Report:', 'info');
+                addOutput('━'.repeat(50), 'info');
+                addOutput('CPU Usage: ' + (Math.floor(Math.random() * 30 + 5)) + '%', 'success');
+                addOutput('Memory: ' + (Math.floor(Math.random() * 40 + 20)) + '%', 'success');
+                addOutput('Network: ' + (Math.floor(Math.random() * 100 + 500)) + 'ms', 'warning');
+                addOutput('Firewall: ACTIVE', 'success');
+                addOutput('Intrusion Detection: ENABLED', 'success');
+                const threats = ['LOW', 'MEDIUM', 'HIGH'];
+                addOutput('Threat Level: ' + threats[Math.floor(Math.random() * 3)], 'warning');
+            },
+            
+            scan: function() {
+                addOutput('Initiating network scan...', 'info');
+                setTimeout(function() {
+                    for (let i = 0; i < 5; i++) {
+                        setTimeout(function() {
+                            const ip = '192.168.' + Math.floor(Math.random() * 255) + '.' + Math.floor(Math.random() * 255);
+                            const status = Math.random() > 0.3 ? 'OPEN' : 'CLOSED';
+                            const className = status === 'OPEN' ? 'success' : 'error';
+                            addOutput(ip + ':22 - ' + status, className);
+                        }, i * 300);
+                    }
+                }, 1000);
+            },
+            
+            hack: function() {
+                const sequences = [
+                    'Initializing neural network...',
+                    'Bypassing firewall...',
+                    'Cracking encryption...',
+                    'Extracting data...',
+                    'Covering tracks...',
+                    'ACCESS GRANTED'
+                ];
+                
+                let i = 0;
+                function nextSequence() {
+                    if (i < sequences.length - 1) {
+                        typeOutput(sequences[i], 'warning', function() {
+                            i++;
+                            setTimeout(nextSequence, 500);
+                        });
+                    } else {
+                        setTimeout(function() {
+                            addOutput(sequences[i], 'success');
+                            const container = document.querySelector('.terminal-container');
+                            if (container) {
+                                container.classList.add('glitch');
+                                setTimeout(function() {
+                                    container.classList.remove('glitch');
+                                }, 300);
+                            }
+                        }, 1000);
+                    }
+                }
+                nextSequence();
+            },
+            
+            matrix: function() {
+                addOutput('Taking the red pill...', 'error');
+                setTimeout(function() {
+                    const matrixBg = document.querySelector('.matrix-bg');
+                    if (matrixBg) {
+                        matrixBg.style.opacity = '0.3';
+                    }
+                    addOutput('Welcome to the real world.', 'success');
+                }, 1500);
+            },
+            
+            whoami: function() {
+                addOutput('User Profile:', 'info');
+                addOutput('━'.repeat(30), 'info');
+                addOutput('Username: ANON', 'prompt');
+                addOutput('Clearance Level: CLASSIFIED', 'warning');
+                addOutput('Last Login: Just now', 'prompt');
+                addOutput('Location: REDACTED', 'error');
+                addOutput('Skills: Elite hacker, Matrix walker', 'success');
+            },
+            
+            exit: function() {
+                addOutput('Terminating connection...', 'warning');
+                setTimeout(function() {
+                    addOutput('Connection closed.', 'error');
+                    const input = document.getElementById('terminal-input');
+                    if (input) {
+                        input.disabled = true;
+                    }
+                }, 1000);
+            },
+            
+            github: function() {
+                if (!devMode) {
+                    commands.unknown();
+                    return;
+                }
+                addOutput('Fetching GitHub repositories...', 'info');
+                setTimeout(function() {
+                    const repos = [
+                        'neural-network-js',
+                        'quantum-encryption',
+                        'blockchain-wallet',
+                        'ai-chatbot',
+                        'cryptocurrency-miner'
+                    ];
+                    for (let i = 0; i < repos.length; i++) {
+                        const repo = repos[i];
+                        const stars = Math.floor(Math.random() * 1000);
+                        addOutput('★ ' + repo + ' - ' + stars + ' stars', 'success');
+                    }
+                }, 1000);
+            },
+            
+            weather: function() {
+                if (!devMode) {
+                    commands.unknown();
+                    return;
+                }
+                addOutput('Accessing weather satellites...', 'info');
+                setTimeout(function() {
+                    const temp = Math.floor(Math.random() * 30 + 10);
+                    const conditions = ['Sunny', 'Cloudy', 'Rainy', 'Stormy'][Math.floor(Math.random() * 4)];
+                    addOutput('Temperature: ' + temp + '°C', 'success');
+                    addOutput('Conditions: ' + conditions, 'success');
+                    addOutput('Humidity: ' + (Math.floor(Math.random() * 50 + 30)) + '%', 'success');
+                }, 1000);
+            },
+            
+            unknown: function() {
+                const responses = [
+                    'Command not found. Type "help" for available commands.',
+                    'Access denied. Insufficient privileges.',
+                    'Invalid command. Try again.',
+                    'Error: Command not recognized by system.'
+                ];
+                addOutput(responses[Math.floor(Math.random() * responses.length)], 'error');
+            }
+        };
+        
+        // Input handling
+        function handleInput() {
+            const input = document.getElementById('terminal-input');
+            if (!input) return;
+            
+            input.addEventListener('keydown', function(e) {
+                if (e.key === 'Enter') {
+                    const command = input.value.trim().toLowerCase();
+                    if (command) {
+                        addOutput('root@legion:~$ ' + command, 'prompt');
+                        commandHistory.unshift(command);
+                        historyIndex = -1;
+                        
+                        if (commands[command]) {
+                            commands[command]();
+                        } else {
+                            commands.unknown();
+                        }
+                    }
+                    input.value = '';
+                } else if (e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    if (historyIndex < commandHistory.length - 1) {
+                        historyIndex++;
+                        input.value = commandHistory[historyIndex];
+                    }
+                } else if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    if (historyIndex > 0) {
+                        historyIndex--;
+                        input.value = commandHistory[historyIndex];
+                    } else if (historyIndex === 0) {
+                        historyIndex = -1;
+                        input.value = '';
+                    }
+                }
+            });
+        }
+        
+        // Mode toggle
+        function toggleMode() {
+            devMode = !devMode;
+            const button = document.querySelector('.mode-toggle');
+            if (button) {
+                button.textContent = 'DEV MODE: ' + (devMode ? 'ON' : 'OFF');
+                button.style.color = devMode ? '#ffff00' : '#00ff00';
+            }
+            addOutput('Dev mode ' + (devMode ? 'enabled' : 'disabled'), devMode ? 'warning' : 'info');
+        }
+        
+        // Auto-focus input
+        function setupFocus() {
+            document.addEventListener('click', function() {
+                const input = document.getElementById('terminal-input');
+                if (input) {
+                    input.focus();
+                }
+            });
+        }
+        
+        // Initialize everything when page loads
+        window.addEventListener('load', function() {
+            console.log('Page loaded, initializing terminal...');
+            
+            try {
+                initMatrix();
+                handleInput();
+                setupFocus();
+                
+                // Focus input immediately
+                const input = document.getElementById('terminal-input');
+                if (input) {
+                    input.focus();
+                }
+                
+                // Start uptime counter
+                setInterval(updateUptime, 1000);
+                
+                // Random system messages
+                setInterval(function() {
+                    if (Math.random() < 0.1) {
+                        const messages = [
+                            'System scan complete. No threats detected.',
+                            'Firewall updated successfully.',
+                            'Monitoring network traffic...',
+                            'Background processes running normally.',
+                            'Security protocols active.'
+                        ];
+                        addOutput(messages[Math.floor(Math.random() * messages.length)], 'info');
+                    }
+                }, 15000);
+                
+                console.log('Terminal initialized successfully');
+                
+            } catch (error) {
+                console.error('Initialization error:', error);
+                document.body.innerHTML = '<div style="color: red; font-family: monospace; padding: 20px;">ERROR: Terminal failed to initialize<br>' + error.message + '</div>';
+            }
+        });
+        
+        // Prevent context menu for that authentic terminal feel
+        document.addEventListener('contextmenu', function(e) {
+            e.preventDefault();
+        });
+        
+        // Debug info
+        console.log('Terminal script loaded');
+    </script>
+</body>
+</html>
